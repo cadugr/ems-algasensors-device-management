@@ -1,0 +1,119 @@
+package com.cadugr.algasensors.device.management.api.controller;
+
+import com.cadugr.algasensors.device.management.common.IdGenerator;
+import com.cadugr.algasensors.device.management.domain.model.Sensor;
+import com.cadugr.algasensors.device.management.domain.model.SensorId;
+import com.cadugr.algasensors.device.management.domain.repository.SensorRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:sensor-controller-test;CASE_INSENSITIVE_IDENTIFIERS=TRUE")
+@AutoConfigureMockMvc
+class SensorControllerTest {
+
+    private static final String VALID_INPUT = """
+            {
+              "name": "Sensor novo",
+              "ip": "10.0.0.2",
+              "location": "Cozinha",
+              "protocol": "MQTT",
+              "model": "X2"
+            }
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private SensorRepository sensorRepository;
+
+    private Sensor existing;
+
+    @BeforeEach
+    void setUp() {
+        sensorRepository.deleteAll();
+        existing = sensorRepository.saveAndFlush(Sensor.builder()
+                .id(new SensorId(IdGenerator.generateTSID()))
+                .name("Sensor antigo")
+                .ip("10.0.0.1")
+                .location("Sala")
+                .protocol("HTTP")
+                .model("X1")
+                .enabled(true)
+                .build());
+    }
+
+    @Test
+    void shouldUpdateSensor() throws Exception {
+        mockMvc.perform(put("/api/sensors/{id}", existing.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_INPUT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(existing.getId().toString()))
+                .andExpect(jsonPath("$.name").value("Sensor novo"))
+                .andExpect(jsonPath("$.enabled").value(true));
+
+        Sensor expected = Sensor.builder()
+                .id(existing.getId())
+                .name("Sensor novo")
+                .ip("10.0.0.2")
+                .location("Cozinha")
+                .protocol("MQTT")
+                .model("X2")
+                .enabled(true)
+                .build();
+        assertThat(sensorRepository.findAll()).containsExactly(expected);
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenUpdatingMissingSensor() throws Exception {
+        mockMvc.perform(put("/api/sensors/{id}", IdGenerator.generateTSID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_INPUT))
+                .andExpect(status().isNotFound());
+
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "ip", "location", "protocol", "model"})
+    void shouldRejectUpdateWithoutRequiredField(String field) throws Exception {
+        String input = VALID_INPUT.replaceFirst("\"" + field + "\": \"[^\"]*\"", "\"" + field + "\": null");
+
+        mockMvc.perform(put("/api/sensors/{id}", existing.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(input))
+                .andExpect(status().isBadRequest());
+
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
+
+    @Test
+    void shouldDeleteSensor() throws Exception {
+        mockMvc.perform(delete("/api/sensors/{id}", existing.getId()))
+                .andExpect(status().isNoContent());
+
+        assertThat(sensorRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDeletingMissingSensor() throws Exception {
+        mockMvc.perform(delete("/api/sensors/{id}", IdGenerator.generateTSID()))
+                .andExpect(status().isNotFound());
+
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
+}
