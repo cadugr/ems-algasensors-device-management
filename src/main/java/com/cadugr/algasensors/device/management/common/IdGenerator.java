@@ -1,4 +1,4 @@
-package com.cadugr.algasensors.device.management;
+package com.cadugr.algasensors.device.management.common;
 
 import io.hypersistence.tsid.TSID;
 
