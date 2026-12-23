@@ -70,6 +70,24 @@ public class SensorController {
         sensorRepository.delete(findOrThrow(sensorId));
     }
 
+    @PutMapping("{sensorId}/enable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void enable(@PathVariable TSID sensorId) {
+        updateEnabled(sensorId, true);
+    }
+
+    @DeleteMapping("{sensorId}/enable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disable(@PathVariable TSID sensorId) {
+        updateEnabled(sensorId, false);
+    }
+
+    private void updateEnabled(TSID sensorId, boolean enabled) {
+        Sensor sensor = findOrThrow(sensorId);
+        sensor.setEnabled(enabled);
+        sensorRepository.saveAndFlush(sensor);
+    }
+
     private Sensor findOrThrow(TSID sensorId) {
         return sensorRepository.findById(new SensorId(sensorId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

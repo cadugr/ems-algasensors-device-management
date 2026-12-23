@@ -116,4 +116,39 @@ class SensorControllerTest {
 
         assertThat(sensorRepository.findAll()).containsExactly(existing);
     }
+
+    @Test
+    void shouldEnableSensor() throws Exception {
+        existing.setEnabled(false);
+        sensorRepository.saveAndFlush(existing);
+
+        mockMvc.perform(put("/api/sensors/{id}/enable", existing.getId()))
+                .andExpect(status().isNoContent());
+
+        existing.setEnabled(true);
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
+
+    @Test
+    void shouldDisableSensor() throws Exception {
+        mockMvc.perform(delete("/api/sensors/{id}/enable", existing.getId()))
+                .andExpect(status().isNoContent());
+
+        existing.setEnabled(false);
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenEnablingMissingSensor() throws Exception {
+        mockMvc.perform(put("/api/sensors/{id}/enable", IdGenerator.generateTSID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDisablingMissingSensor() throws Exception {
+        mockMvc.perform(delete("/api/sensors/{id}/enable", IdGenerator.generateTSID()))
+                .andExpect(status().isNotFound());
+
+        assertThat(sensorRepository.findAll()).containsExactly(existing);
+    }
 }
