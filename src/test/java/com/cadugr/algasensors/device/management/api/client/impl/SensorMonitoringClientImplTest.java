@@ -1,5 +1,6 @@
 package com.cadugr.algasensors.device.management.api.client.impl;
 
+import com.cadugr.algasensors.device.management.api.client.RestClientFactory;
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
 import io.hypersistence.tsid.TSID;
@@ -35,9 +36,9 @@ class SensorMonitoringClientImplTest {
         RestClient.Builder builder = spy(RestClient.builder());
         server = MockRestServiceServer.bindTo(builder).build();
 
-        // Mantém o servidor simulado quando o client define a própria request factory
+        // Mantém o servidor simulado quando a RestClientFactory define a própria request factory
         doReturn(builder).when(builder).requestFactory(any(ClientHttpRequestFactory.class));
-        sensorMonitoringClient = new SensorMonitoringClientImpl(builder);
+        sensorMonitoringClient = new SensorMonitoringClientImpl(new RestClientFactory(builder));
     }
 
     @Test
