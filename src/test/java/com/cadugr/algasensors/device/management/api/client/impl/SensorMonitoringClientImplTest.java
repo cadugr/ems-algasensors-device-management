@@ -3,32 +3,42 @@ package com.cadugr.algasensors.device.management.api.client.impl;
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
 import io.hypersistence.tsid.TSID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.client.RestClientTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
-@RestClientTest(SensorMonitoringClientImpl.class)
 class SensorMonitoringClientImplTest {
 
     private static final TSID SENSOR_ID = TSID.from("0SMA7Z97FMWMZ");
     private static final String ENABLE_URL = "http://localhost:8082/api/sensors/0SMA7Z97FMWMZ/monitoring/enable";
 
-    @Autowired
     private SensorMonitoringClient sensorMonitoringClient;
-
-    @Autowired
     private MockRestServiceServer server;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = spy(RestClient.builder());
+        server = MockRestServiceServer.bindTo(builder).build();
+
+        // Mantém o servidor simulado quando o client define a própria request factory
+        doReturn(builder).when(builder).requestFactory(any(ClientHttpRequestFactory.class));
+        sensorMonitoringClient = new SensorMonitoringClientImpl(builder);
+    }
 
     @Test
     void shouldEnableMonitoring() {

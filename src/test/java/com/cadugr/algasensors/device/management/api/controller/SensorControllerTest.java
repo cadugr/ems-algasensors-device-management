@@ -10,6 +10,7 @@ import io.hypersistence.tsid.TSID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -17,6 +18,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.ResourceAccessException;
+
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.nio.channels.ClosedChannelException;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
@@ -25,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -182,5 +191,37 @@ class SensorControllerTest {
         mockMvc.perform(put("/api/sensors/{id}/enable", sensorId)).andExpect(status().isBadGateway());
         mockMvc.perform(delete("/api/sensors/{id}/enable", sensorId)).andExpect(status().isBadGateway());
         mockMvc.perform(delete("/api/sensors/{id}", sensorId)).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void shouldDescribeBadGatewayError() throws Exception {
+        TSID sensorId = existing.getId().getValue();
+        doThrow(new SensorMonitoringClientBadGatewayException()).when(sensorMonitoringClient).enableMonitoring(sensorId);
+
+        mockMvc.perform(put("/api/sensors/{id}/enable", sensorId))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Bad gateway"))
+                .andExpect(jsonPath("$.type").value("/errors/bad-gateway"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("connectionFailures")
+    void shouldReturnGatewayTimeoutWhenMonitoringServiceIsUnreachable(IOException cause) throws Exception {
+        TSID sensorId = existing.getId().getValue();
+        doThrow(new ResourceAccessException("I/O error", cause)).when(sensorMonitoringClient).enableMonitoring(sensorId);
+
+        mockMvc.perform(put("/api/sensors/{id}/enable", sensorId))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Gateway timeout"))
+                .andExpect(jsonPath("$.type").value("/errors/gateway-timeout"));
+    }
+
+    private static Stream<IOException> connectionFailures() {
+        return Stream.of(
+                new SocketTimeoutException("Read timed out"),
+                new ConnectException("Connection refused"),
+                new ClosedChannelException());
     }
 }
