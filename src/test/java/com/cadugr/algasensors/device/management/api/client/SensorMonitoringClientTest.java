@@ -1,8 +1,5 @@
-package com.cadugr.algasensors.device.management.api.client.impl;
+package com.cadugr.algasensors.device.management.api.client;
 
-import com.cadugr.algasensors.device.management.api.client.RestClientFactory;
-import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
-import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
 import com.cadugr.algasensors.device.management.api.config.jackson.TSIDJacksonConfig;
 import com.cadugr.algasensors.device.management.api.model.SensorMonitoringOutput;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +34,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 @JsonTest
 @Import(TSIDJacksonConfig.class)
-class SensorMonitoringClientImplTest {
+class SensorMonitoringClientTest {
 
     private static final TSID SENSOR_ID = TSID.from("0SMA7Z97FMWMZ");
     private static final String MONITORING_URL = "http://localhost:8082/api/sensors/0SMA7Z97FMWMZ/monitoring";
@@ -57,7 +54,7 @@ class SensorMonitoringClientImplTest {
 
         // Mantém o servidor simulado quando a RestClientFactory define a própria request factory
         doReturn(builder).when(builder).requestFactory(any(ClientHttpRequestFactory.class));
-        sensorMonitoringClient = new SensorMonitoringClientImpl(new RestClientFactory(builder));
+        sensorMonitoringClient = new RestClientConfig().sensorMonitoringClient(new RestClientFactory(builder));
     }
 
     @Test
