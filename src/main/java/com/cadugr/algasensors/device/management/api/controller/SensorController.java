@@ -1,5 +1,6 @@
 package com.cadugr.algasensors.device.management.api.controller;
 
+import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
 import com.cadugr.algasensors.device.management.api.model.SensorInput;
 import com.cadugr.algasensors.device.management.api.model.SensorOutput;
 import com.cadugr.algasensors.device.management.common.IdGenerator;
@@ -22,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class SensorController {
 
     private final SensorRepository sensorRepository;
+    private final SensorMonitoringClient sensorMonitoringClient;
 
     @GetMapping
     public Page<SensorOutput> search(@PageableDefault Pageable pageable) {
@@ -68,18 +70,21 @@ public class SensorController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable TSID sensorId) {
         sensorRepository.delete(findOrThrow(sensorId));
+        sensorMonitoringClient.disableMonitoring(sensorId);
     }
 
     @PutMapping("{sensorId}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void enable(@PathVariable TSID sensorId) {
         updateEnabled(sensorId, true);
+        sensorMonitoringClient.enableMonitoring(sensorId);
     }
 
     @DeleteMapping("{sensorId}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disable(@PathVariable TSID sensorId) {
         updateEnabled(sensorId, false);
+        sensorMonitoringClient.disableMonitoring(sensorId);
     }
 
     private void updateEnabled(TSID sensorId, boolean enabled) {

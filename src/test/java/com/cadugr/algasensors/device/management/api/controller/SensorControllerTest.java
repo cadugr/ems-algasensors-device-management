@@ -1,5 +1,6 @@
 package com.cadugr.algasensors.device.management.api.controller;
 
+import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
 import com.cadugr.algasensors.device.management.common.IdGenerator;
 import com.cadugr.algasensors.device.management.domain.model.Sensor;
 import com.cadugr.algasensors.device.management.domain.model.SensorId;
@@ -12,9 +13,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,6 +44,9 @@ class SensorControllerTest {
 
     @Autowired
     private SensorRepository sensorRepository;
+
+    @MockitoBean
+    private SensorMonitoringClient sensorMonitoringClient;
 
     private Sensor existing;
 
@@ -76,6 +84,7 @@ class SensorControllerTest {
                 .enabled(true)
                 .build();
         assertThat(sensorRepository.findAll()).containsExactly(expected);
+        verifyNoInteractions(sensorMonitoringClient);
     }
 
     @Test
@@ -107,6 +116,8 @@ class SensorControllerTest {
                 .andExpect(status().isNoContent());
 
         assertThat(sensorRepository.findAll()).isEmpty();
+        verify(sensorMonitoringClient).disableMonitoring(existing.getId().getValue());
+        verifyNoMoreInteractions(sensorMonitoringClient);
     }
 
     @Test
@@ -115,6 +126,7 @@ class SensorControllerTest {
                 .andExpect(status().isNotFound());
 
         assertThat(sensorRepository.findAll()).containsExactly(existing);
+        verifyNoInteractions(sensorMonitoringClient);
     }
 
     @Test
@@ -127,6 +139,8 @@ class SensorControllerTest {
 
         existing.setEnabled(true);
         assertThat(sensorRepository.findAll()).containsExactly(existing);
+        verify(sensorMonitoringClient).enableMonitoring(existing.getId().getValue());
+        verifyNoMoreInteractions(sensorMonitoringClient);
     }
 
     @Test
@@ -136,12 +150,15 @@ class SensorControllerTest {
 
         existing.setEnabled(false);
         assertThat(sensorRepository.findAll()).containsExactly(existing);
+        verify(sensorMonitoringClient).disableMonitoring(existing.getId().getValue());
+        verifyNoMoreInteractions(sensorMonitoringClient);
     }
 
     @Test
     void shouldReturnNotFoundWhenEnablingMissingSensor() throws Exception {
         mockMvc.perform(put("/api/sensors/{id}/enable", IdGenerator.generateTSID()))
                 .andExpect(status().isNotFound());
+        verifyNoInteractions(sensorMonitoringClient);
     }
 
     @Test
@@ -150,5 +167,6 @@ class SensorControllerTest {
                 .andExpect(status().isNotFound());
 
         assertThat(sensorRepository.findAll()).containsExactly(existing);
+        verifyNoInteractions(sensorMonitoringClient);
     }
 }
