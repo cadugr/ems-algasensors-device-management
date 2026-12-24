@@ -1,10 +1,12 @@
 package com.cadugr.algasensors.device.management.api.controller;
 
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
+import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
 import com.cadugr.algasensors.device.management.common.IdGenerator;
 import com.cadugr.algasensors.device.management.domain.model.Sensor;
 import com.cadugr.algasensors.device.management.domain.model.SensorId;
 import com.cadugr.algasensors.device.management.domain.repository.SensorRepository;
+import io.hypersistence.tsid.TSID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -168,5 +171,16 @@ class SensorControllerTest {
 
         assertThat(sensorRepository.findAll()).containsExactly(existing);
         verifyNoInteractions(sensorMonitoringClient);
+    }
+
+    @Test
+    void shouldReturnBadGatewayWhenMonitoringServiceFails() throws Exception {
+        TSID sensorId = existing.getId().getValue();
+        doThrow(new SensorMonitoringClientBadGatewayException()).when(sensorMonitoringClient).enableMonitoring(sensorId);
+        doThrow(new SensorMonitoringClientBadGatewayException()).when(sensorMonitoringClient).disableMonitoring(sensorId);
+
+        mockMvc.perform(put("/api/sensors/{id}/enable", sensorId)).andExpect(status().isBadGateway());
+        mockMvc.perform(delete("/api/sensors/{id}/enable", sensorId)).andExpect(status().isBadGateway());
+        mockMvc.perform(delete("/api/sensors/{id}", sensorId)).andExpect(status().isBadGateway());
     }
 }

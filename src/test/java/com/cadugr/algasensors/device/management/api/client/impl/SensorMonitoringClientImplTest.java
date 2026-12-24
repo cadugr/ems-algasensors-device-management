@@ -1,19 +1,22 @@
 package com.cadugr.algasensors.device.management.api.client.impl;
 
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
+import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
 import io.hypersistence.tsid.TSID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.client.RestClientTest;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.HttpServerErrorException;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 @RestClientTest(SensorMonitoringClientImpl.class)
 class SensorMonitoringClientImplTest {
@@ -49,11 +52,21 @@ class SensorMonitoringClientImplTest {
         server.verify();
     }
 
-    @Test
-    void shouldPropagateErrorFromMonitoringService() {
-        server.expect(requestTo(ENABLE_URL)).andRespond(withServerError());
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"UNPROCESSABLE_ENTITY", "INTERNAL_SERVER_ERROR"})
+    void shouldThrowBadGatewayWhenEnablingFails(HttpStatus monitoringStatus) {
+        server.expect(requestTo(ENABLE_URL)).andRespond(withStatus(monitoringStatus));
 
         assertThatThrownBy(() -> sensorMonitoringClient.enableMonitoring(SENSOR_ID))
-                .isInstanceOf(HttpServerErrorException.class);
+                .isInstanceOf(SensorMonitoringClientBadGatewayException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"UNPROCESSABLE_ENTITY", "INTERNAL_SERVER_ERROR"})
+    void shouldThrowBadGatewayWhenDisablingFails(HttpStatus monitoringStatus) {
+        server.expect(requestTo(ENABLE_URL)).andRespond(withStatus(monitoringStatus));
+
+        assertThatThrownBy(() -> sensorMonitoringClient.disableMonitoring(SENSOR_ID))
+                .isInstanceOf(SensorMonitoringClientBadGatewayException.class);
     }
 }
