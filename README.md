@@ -33,6 +33,7 @@ Este serviço atende à capacidade de negócio **Gestão de Sensores**. Ele cent
 - 💤 Todo sensor é cadastrado **desativado** e precisa ser ativado explicitamente.
 - 📝 Nome, IP, localização, protocolo e modelo são obrigatórios no cadastro e na atualização.
 - 🔒 A atualização dos dados não altera o estado de ativação, que tem endpoints próprios.
+- 📈 Ativar um sensor ativa também o seu monitoramento. Desativar ou remover o sensor desativa o monitoramento.
 
 ## 🏗️ Papel na arquitetura
 
@@ -48,11 +49,23 @@ O AlgaSensors é composto por três microsserviços:
 flowchart LR
     C([Cliente]) -->|HTTP / REST| DM[📡 Device Management]
     DM --> DB[(Banco de dados)]
-    DM -.->|Ativar / desativar monitoramento| TM[📈 Temperature Monitoring]
+    DM -->|HTTP: ativar, desativar e consultar monitoramento| TM[📈 Temperature Monitoring]
     TP[⚙️ Temperature Processing] -.->|Mensageria| TM
 ```
 
-> 🚧 As linhas tracejadas são integrações previstas na arquitetura e ainda não implementadas.
+> 🚧 A linha tracejada é uma integração prevista na arquitetura e ainda não implementada.
+
+### 🔗 Integração com o Temperature Monitoring
+
+O serviço é chamado em `http://localhost:8082`, com limite de 3 segundos para conectar e de 5 segundos para receber a resposta.
+
+| Operação neste serviço | Chamada ao Temperature Monitoring |
+|---|---|
+| Ativar um sensor | `PUT /api/sensors/{sensorId}/monitoring/enable` |
+| Desativar ou remover um sensor | `DELETE /api/sensors/{sensorId}/monitoring/enable` |
+| Consultar os detalhes de um sensor | `GET /api/sensors/{sensorId}/monitoring` |
+
+As demais operações não dependem dele.
 
 📘 Para a visão completa, consulte o [Design Doc e o diagrama da arquitetura](https://github.com/cadugr/algasensors-platform/tree/main/docs), no repositório principal.
 
@@ -62,7 +75,7 @@ flowchart LR
 |---|---|
 | ☕ Java 21 | Linguagem |
 | 🍃 Spring Boot 3.4.3 | Base da aplicação |
-| 🌐 Spring Web | API REST |
+| 🌐 Spring Web | API REST e chamadas HTTP a outros serviços, com `RestClient` |
 | 💾 Spring Data JPA e Hibernate | Persistência |
 | ✔️ Bean Validation | Validação dos dados de entrada |
 | 🗄️ H2 | Banco de dados em arquivo, para desenvolvimento |
@@ -122,6 +135,8 @@ java -jar build/libs/device-management-0.0.1-SNAPSHOT.jar
 
 **Pelo IntelliJ IDEA:** use a configuração `DeviceManagementApplication`, já incluída na pasta `.run`.
 
+> 💡 Para ativar, desativar, remover ou consultar os detalhes de um sensor, o [Temperature Monitoring](https://github.com/cadugr/ems-algasensors-temperature-monitoring) também precisa estar rodando, na porta `8082`.
+
 A API fica disponível em `http://localhost:8080/api/sensors`. Para usar outra porta, defina a variável `SERVER_PORT`:
 
 ```bash
@@ -135,6 +150,7 @@ SERVER_PORT=9090 ./gradlew bootRun
 | `POST` | `/api/sensors` | Cadastra um sensor | `201` |
 | `GET` | `/api/sensors` | Lista os sensores, com paginação | `200` |
 | `GET` | `/api/sensors/{sensorId}` | Consulta um sensor | `200` |
+| `GET` | `/api/sensors/{sensorId}/detail` | Consulta um sensor junto com o seu monitoramento | `200` |
 | `PUT` | `/api/sensors/{sensorId}` | Atualiza os dados de um sensor | `200` |
 | `DELETE` | `/api/sensors/{sensorId}` | Remove um sensor | `204` |
 | `PUT` | `/api/sensors/{sensorId}/enable` | Ativa um sensor | `204` |
@@ -144,6 +160,10 @@ SERVER_PORT=9090 ./gradlew bootRun
 
 - `400`: campo obrigatório ausente ou identificador em formato inválido.
 - `404`: sensor não encontrado.
+- `502`: o Temperature Monitoring respondeu com erro. Isso inclui ativar um sensor cujo monitoramento já está ativo.
+- `504`: o Temperature Monitoring está fora do ar ou demorou demais para responder.
+
+> ⚠️ Ao ativar, desativar ou remover, a mudança no sensor é gravada antes da chamada ao Temperature Monitoring. Por isso, ela permanece mesmo quando a resposta é `502` ou `504`.
 
 ### 💬 Exemplos
 
@@ -181,6 +201,34 @@ Ativar o sensor, usando o `id` recebido no cadastro:
 curl -X PUT http://localhost:8080/api/sensors/0SMA7Z97FMWMZ/enable
 ```
 
+Consultar o sensor com o monitoramento:
+
+```bash
+curl http://localhost:8080/api/sensors/0SMA7Z97FMWMZ/detail
+```
+
+Resposta:
+
+```json
+{
+  "sensor": {
+    "id": "0SMA7Z97FMWMZ",
+    "name": "Sensor da câmara fria",
+    "ip": "192.168.0.10",
+    "location": "Galpão 1",
+    "protocol": "HTTP",
+    "model": "X1",
+    "enabled": true
+  },
+  "monitoring": {
+    "id": "0SMA7Z97FMWMZ",
+    "lastTemperature": null,
+    "updatedAt": null,
+    "enabled": true
+  }
+}
+```
+
 Listar com paginação e ordenação (o padrão é de 10 itens por página):
 
 ```bash
@@ -206,14 +254,15 @@ Com a aplicação rodando, o console do H2 fica em `http://localhost:8080/h2-con
 ./gradlew test
 ```
 
-O relatório é gerado em `build/reports/tests/test/index.html`.
+O relatório é gerado em `build/reports/tests/test/index.html`. As chamadas ao Temperature Monitoring são simuladas, então ele não precisa estar rodando.
 
 ## 📂 Estrutura do projeto
 
 ```text
 src/main/java/com/cadugr/algasensors/device/management
 ├── api
-│   ├── config        # Conversão do TSID no JSON, no banco e na URL
+│   ├── client        # Chamadas ao Temperature Monitoring
+│   ├── config        # Conversão do TSID e tratamento de erros da API
 │   ├── controller    # Endpoints REST
 │   └── model         # Dados de entrada e saída da API
 ├── common            # Geração de identificadores
