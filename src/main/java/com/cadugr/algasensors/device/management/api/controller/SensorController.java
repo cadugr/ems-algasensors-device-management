@@ -1,7 +1,9 @@
 package com.cadugr.algasensors.device.management.api.controller;
 
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
+import com.cadugr.algasensors.device.management.api.model.SensorDetailOutput;
 import com.cadugr.algasensors.device.management.api.model.SensorInput;
+import com.cadugr.algasensors.device.management.api.model.SensorMonitoringOutput;
 import com.cadugr.algasensors.device.management.api.model.SensorOutput;
 import com.cadugr.algasensors.device.management.common.IdGenerator;
 import com.cadugr.algasensors.device.management.domain.model.Sensor;
@@ -34,6 +36,18 @@ public class SensorController {
     @GetMapping("{sensorId}")
     public SensorOutput getOne(@PathVariable TSID sensorId) {
         return convertToModel(findOrThrow(sensorId));
+    }
+
+    @GetMapping("{sensorId}/detail")
+    public SensorDetailOutput getOneWithDetail(@PathVariable TSID sensorId) {
+        Sensor sensor = findOrThrow(sensorId);
+        SensorMonitoringOutput monitoringOutput = sensorMonitoringClient.getDetail(sensorId);
+        SensorOutput sensorOutput = convertToModel(sensor);
+
+        return SensorDetailOutput.builder()
+                .monitoring(monitoringOutput)
+                .sensor(sensorOutput)
+                .build();
     }
 
     @PostMapping

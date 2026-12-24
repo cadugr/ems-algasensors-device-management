@@ -2,6 +2,7 @@ package com.cadugr.algasensors.device.management.api.controller;
 
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClient;
 import com.cadugr.algasensors.device.management.api.client.SensorMonitoringClientBadGatewayException;
+import com.cadugr.algasensors.device.management.api.model.SensorMonitoringOutput;
 import com.cadugr.algasensors.device.management.common.IdGenerator;
 import com.cadugr.algasensors.device.management.domain.model.Sensor;
 import com.cadugr.algasensors.device.management.domain.model.SensorId;
@@ -24,6 +25,7 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.nio.channels.ClosedChannelException;
+import java.time.OffsetDateTime;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,7 +33,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -216,6 +220,43 @@ class SensorControllerTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Gateway timeout"))
                 .andExpect(jsonPath("$.type").value("/errors/gateway-timeout"));
+    }
+
+    @Test
+    void shouldReturnSensorWithMonitoringDetail() throws Exception {
+        TSID sensorId = existing.getId().getValue();
+        when(sensorMonitoringClient.getDetail(sensorId)).thenReturn(SensorMonitoringOutput.builder()
+                .id(sensorId)
+                .lastTemperature(23.5)
+                .updatedAt(OffsetDateTime.parse("2026-01-15T10:30:00Z"))
+                .enabled(true)
+                .build());
+
+        mockMvc.perform(get("/api/sensors/{id}/detail", sensorId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sensor.id").value(sensorId.toString()))
+                .andExpect(jsonPath("$.sensor.name").value("Sensor antigo"))
+                .andExpect(jsonPath("$.monitoring.id").value(sensorId.toString()))
+                .andExpect(jsonPath("$.monitoring.lastTemperature").value(23.5))
+                .andExpect(jsonPath("$.monitoring.updatedAt").value("2026-01-15T10:30:00Z"))
+                .andExpect(jsonPath("$.monitoring.enabled").value(true));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDetailingMissingSensor() throws Exception {
+        mockMvc.perform(get("/api/sensors/{id}/detail", IdGenerator.generateTSID()))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(sensorMonitoringClient);
+    }
+
+    @Test
+    void shouldReturnBadGatewayWhenMonitoringDetailFails() throws Exception {
+        TSID sensorId = existing.getId().getValue();
+        when(sensorMonitoringClient.getDetail(sensorId)).thenThrow(new SensorMonitoringClientBadGatewayException());
+
+        mockMvc.perform(get("/api/sensors/{id}/detail", sensorId))
+                .andExpect(status().isBadGateway());
     }
 
     private static Stream<IOException> connectionFailures() {
