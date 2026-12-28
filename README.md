@@ -50,10 +50,8 @@ flowchart LR
     C([Cliente]) -->|HTTP / REST| DM[📡 Device Management]
     DM --> DB[(Banco de dados)]
     DM -->|HTTP: ativar, desativar e consultar monitoramento| TM[📈 Temperature Monitoring]
-    TP[⚙️ Temperature Processing] -.->|Mensageria| TM
+    TP[⚙️ Temperature Processing] -->|Leituras, via RabbitMQ| TM
 ```
-
-> 🚧 A linha tracejada é uma integração prevista na arquitetura e ainda não implementada.
 
 ### 🔗 Integração com o Temperature Monitoring
 
@@ -135,7 +133,7 @@ java -jar build/libs/device-management-0.0.1-SNAPSHOT.jar
 
 **Pelo IntelliJ IDEA:** use a configuração `DeviceManagementApplication`, já incluída na pasta `.run`.
 
-> 💡 Para ativar, desativar, remover ou consultar os detalhes de um sensor, o [Temperature Monitoring](https://github.com/cadugr/ems-algasensors-temperature-monitoring) também precisa estar rodando, na porta `8082`.
+> 💡 Para ativar, desativar, remover ou consultar os detalhes de um sensor, o [Temperature Monitoring](https://github.com/cadugr/ems-algasensors-temperature-monitoring) também precisa estar rodando, na porta `8082`. Este serviço não usa o RabbitMQ, mas o Temperature Monitoring precisa dele. O README do [repositório principal](https://github.com/cadugr/algasensors-platform#readme) mostra como iniciar tudo.
 
 A API fica disponível em `http://localhost:8080/api/sensors`. Para usar outra porta, defina a variável `SERVER_PORT`:
 
@@ -161,7 +159,7 @@ SERVER_PORT=9090 ./gradlew bootRun
 - `400`: campo obrigatório ausente ou identificador em formato inválido.
 - `404`: sensor não encontrado.
 - `502`: o Temperature Monitoring respondeu com erro. Isso inclui ativar um sensor cujo monitoramento já está ativo.
-- `504`: o Temperature Monitoring está fora do ar ou demorou demais para responder.
+- `504`: o Temperature Monitoring está fora do ar ou demorou demais para responder. Isso inclui desativar ou remover um sensor cujo monitoramento já está desativado, por causa de uma lentidão simulada naquele serviço.
 
 > ⚠️ Ao ativar, desativar ou remover, a mudança no sensor é gravada antes da chamada ao Temperature Monitoring. Por isso, ela permanece mesmo quando a resposta é `502` ou `504`.
 
